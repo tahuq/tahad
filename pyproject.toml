@@ -1,0 +1,4 @@
+[project]
+name = "tahad"
+version = "0.1.0"
+description = "Glob expand checks for file paths (python, single file, no dependencies)"
