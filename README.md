@@ -1,106 +1,97 @@
 # tahad
 
-Use tahad when you want glob expand on file paths to fail loudly in CI instead of quietly in production.
+IPv6 literal counter tool: tahad scans lists of links and reports how many point at raw version six addresses rather than names.
 
-Glob expand checks for file paths (python, single file, no dependencies)
+tahad tallies bracketed addresses in web links, as a C program
 
-## Documentation
+## Handbook
 
-- [Usage](./USAGE.md)
-- [Design](./DESIGN.md)
-- [Releases](https://github.com/tahuq/tahad/releases)
-- [Wiki](https://github.com/tahuq/tahad/wiki)
+- USAGE.md describes the switches
+- DESIGN.md explains the parsing order
+- FAQ.md deals with zone identifiers
+- CHANGELOG.md tracks releases
+- EXAMPLES.md has link lists and their tallies
+- packaged downloads and a wiki accompany the project
 
-## Quick start
+## Why count them
 
-```sh
-python -m tahad sample.path
-```
+A hard coded address survives every DNS change you make and then stops working on the day the network is renumbered. Before a migration it helps to know how many are buried in configuration, documentation and exported bookmarks.
 
-From code:
-
-```python
-from main import run
-
-code = run(["--stop", "sample.path"])
-raise SystemExit(code)
-```
-
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
-
-## The problem
-
-What goes wrong in practice: reserved names like CON and NUL cannot be files on Windows; and separately, path length limits differ between systems and APIs.
-
-## Setup
+## Running it
 
 ```sh
-pip install git+https://github.com/tahuq/tahad
+tahad links.txt
 ```
 
-Zero dependencies; requires Python 3.10 or newer.
+From C:
 
-## Checks
+```c
+struct sixlu_tally t = {0};
+if (sixlu_count_file("links.txt", &t) != 0)
+    return 2;
+printf("%zu literals\n", t.literal);
+```
 
-- Windows accepts both slashes but some APIs only one.
-- Symlinks can make two different paths point to one file.
-- Unicode file names may be stored in NFC or NFD depending on the OS.
-- Case-insensitive file systems make Readme.md and README.md collide.
+Returns 0 when no literal is present, 6 when some are, and 8 when input cannot be opened.
 
-## Command-line options
+## Forms it recognises
 
-| Option | Effect |
+- Addresses must sit in square brackets inside a link, or the colons collide with the port.
+- A double colon may compress one run of zero groups and only one.
+- The last 32 bits can be written in dotted decimal, as in `::ffff:192.0.2.10`.
+- A zone suffix on a link local address is written as `%25` followed by the interface.
+- Prefixes `fd` mark private unique local space.
+
+## Building
+
+```sh
+make && sudo make PREFIX=/usr/local install
+```
+
+Any C11 compiler will do; nothing beyond the POSIX headers.
+
+## Switches
+
+| Switch | Result |
 |---|---|
-| `--json` | emit a JSON array of findings |
-| `--from-stdin` | take input on standard input |
-| `--no-output` | only the exit status matters |
-| `--first N` | check only the first N paths |
-| `--stop` | halt after the first failing check |
+| `--by-scope` | split totals into global, private, link local and loopback |
+| `--show` | print each matching line with its number |
+| `--expand` | write addresses in all eight groups |
+| `--ignore-docs` | skip the `2001:db8::/32` example range |
 
-## Not supported
+## Known edges
 
-Pathological inputs may be slow; correctness wins.
+Names that resolve only to version six records count as names, since no lookup is made.
 
-## Common questions
+## Patches
 
-**Large inputs?**
-It reads paths incrementally, so memory use stays low.
+Send the line that was miscounted and say what you expected.
 
-**Does it touch the original file paths?**
-Never. Fixes, if requested, go to a new file.
+## Notes on the notation
 
-**Same input, same output?**
-Yes, byte for byte.
+Recommended canonical text is lowercase with leading zeros removed and the longest zero run compressed. When two runs tie, the first is shortened. Loopback is written `::1` and the unspecified address as two bare colons. An IPv4 mapped address describes a version four peer seen by a dual stack socket. Bracketed hosts followed by a colon carry an explicit port. Many log tools split on colons and mangle these strings.
 
-
-## Reporting issues
-
-Pull requests should add a test that fails before the fix.
-
-## Reference
-
-Reserved names like CON and NUL cannot be files on Windows. Path length limits differ between systems and APIs. Windows accepts both slashes but some APIs only one. Symlinks can make two different paths point to one file. Unicode file names may be stored in NFC or NFD depending on the OS. Case-insensitive file systems make Readme.md and README.md collide.
-
-## Example run
+## Specimen tally
 
 ```
-[FIXABLE] tahad path=1 reserved names like CON and NUL cannot be files on Windows
-[WARN] tahad path=2 path length limits differ between systems and APIs
-[WARN] tahad path=3 Windows accepts both slashes but some APIs only one
-[OK] tahad path=4 symlinks can make two different paths point to one file
-[FIXABLE] tahad path=5 Unicode file names may be stored in NFC or NFD depending on 
-[FIXABLE] tahad path=6 case-insensitive file systems make Readme.md and README.md c
-[FIXABLE] tahad path=7 reserved names like CON and NUL cannot be files on Windows
+lines read        1,204
+links             1,188
+ipv6 literals        37
+  global             21
+  unique local       11
+  link local          3
+  loopback            2
+malformed             4   (two double colons)
 ```
 
-## How it is tested
+## Verification
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+A corpus of 300 spellings, valid and invalid, is compared against the system address parser. Any disagreement stops the build.
 
-## Principles
+## Ground rules
 
-Unclear input is flagged rather than interpreted. Everything is a command-line option. Fails closed; options open it up.
+Invalid literals are listed separately and excluded from the total. No network traffic is generated. Totals are identical for identical input, and line numbers refer to the original file even when long lines wrap on your screen.
 
 ## Releases
 
-- 0.1.0 published as a GitHub release.
+- 2.0: scope breakdown and documentation range filter.
